@@ -23,6 +23,8 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    // A band of the background color shows up in both light and dark mode.
+    final surface = Theme.of(context).colorScheme.surface;
     return AnimatedBuilder(
       animation: _c,
       child: widget.child,
@@ -32,9 +34,9 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
           begin: const Alignment(-1, -0.3),
           end: const Alignment(1, 0.3),
           colors: [
-            Colors.white.withValues(alpha: 0),
-            Colors.white.withValues(alpha: 0.55),
-            Colors.white.withValues(alpha: 0),
+            surface.withValues(alpha: 0),
+            surface.withValues(alpha: 0.7),
+            surface.withValues(alpha: 0),
           ],
           stops: const [0.35, 0.5, 0.65],
           transform: _SlideTransform(_c.value * 3 - 1),

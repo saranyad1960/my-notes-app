@@ -99,7 +99,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     final auth = ref.watch(authProvider);
     ref.listen<AuthState>(authProvider, (prev, next) {
       if (next.status == AuthStatus.verified) {
-        ScaffoldMessenger.of(context).removeCurrentSnackBar();
+        AppSnackbar.hide(context);
         return;
       }
       AppSnackbar.showAuth(context, next);
@@ -111,11 +111,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     });
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      appBar: AppBar(),
       body: AuthBackground(
         child: Center(
           child: SingleChildScrollView(
@@ -133,21 +129,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   Widget _form(bool complete, AuthState auth) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      const Icon(Icons.sms_outlined, size: 56, color: Colors.white),
+      const Icon(Icons.sms_outlined, size: 56),
       const SizedBox(height: 12),
-      const Text(
-        'Verify OTP',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 28,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+      Text('Verify OTP', style: Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height: 8),
       Text(
         'Enter the 6-digit code sent to\n${auth.destination.isEmpty ? 'your account' : auth.destination}',
         textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.white70),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
       const SizedBox(height: 28),
       Row(
@@ -164,7 +153,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       _left > 0
           ? Text(
               'Resend code in 00:${_left.toString().padLeft(2, '0')}',
-              style: const TextStyle(color: Colors.white70),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             )
           : TextButton(
               onPressed: auth.isLoading
@@ -211,26 +202,11 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             FilteringTextInputFormatter.digitsOnly,
             _replaceDigit(i),
           ],
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-          ),
-          cursorColor: Colors.white,
+          style: Theme.of(context).textTheme.titleLarge,
           onChanged: (v) => _onChanged(i, v),
-          decoration: InputDecoration(
+          decoration: const InputDecoration(
             counterText: '',
             contentPadding: EdgeInsets.zero,
-            filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.1),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Colors.white24),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Colors.white, width: 1.8),
-            ),
           ),
         ),
       ),
@@ -242,8 +218,5 @@ class _ResendLabel extends StatelessWidget {
   const _ResendLabel();
 
   @override
-  Widget build(BuildContext context) => const Text(
-    'Resend OTP',
-    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-  );
+  Widget build(BuildContext context) => const Text('Resend OTP');
 }

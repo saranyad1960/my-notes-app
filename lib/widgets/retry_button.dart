@@ -7,9 +7,9 @@ class RetryButton extends StatelessWidget {
   const RetryButton({super.key, required this.label, required this.onPressed});
 
   @override
-  Widget build(BuildContext context) => TextButton(
+  Widget build(BuildContext context) => TextButton.icon(
     onPressed: onPressed,
-    style: TextButton.styleFrom(foregroundColor: Colors.white),
-    child: Text(label),
+    icon: const Icon(Icons.refresh, size: 18),
+    label: Text(label),
   );
 }

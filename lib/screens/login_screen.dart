@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_provider.dart';
-import '../utils/validators.dart';
 import '../widgets/auth_flow.dart';
 import '../widgets/auth_background.dart';
-import '../widgets/auth_text_field.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/phone_field.dart';
 import '../widgets/primary_button.dart';
 import 'signup_screen.dart';
 
@@ -18,7 +17,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _phone = TextEditingController();
+  final _phone = indianPhoneController();
 
   @override
   void dispose() {
@@ -28,7 +27,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _submit() {
     if (_formKey.currentState!.validate()) {
-      ref.read(authProvider.notifier).login(_phone.text.trim());
+      ref.read(authProvider.notifier).login(_phone.value.international);
     }
   }
 
@@ -36,6 +35,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     listenAuthFlow(context, ref);
     final loading = ref.watch(authProvider.select((s) => s.isLoading));
+    final theme = Theme.of(context);
+    final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     return Scaffold(
       body: AuthBackground(
         child: Center(
@@ -49,34 +50,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.lock_outline,
-                        size: 56,
-                        color: Colors.white,
-                      ),
+                      const Icon(Icons.lock_outline, size: 56),
                       const SizedBox(height: 12),
-                      const Text(
-                        'Welcome Back',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      Text(
+                        'Welcome back',
+                        style: theme.textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Login to continue',
-                        style: TextStyle(color: Colors.white70),
-                      ),
+                      Text('Log in to continue', style: muted),
                       const SizedBox(height: 28),
-                      AuthTextField(
-                        label: 'Phone Number',
-                        icon: Icons.phone_outlined,
-                        controller: _phone,
-                        keyboardType: TextInputType.phone,
-                        formatters: Validators.phoneFormatters,
-                        validator: Validators.phone,
-                      ),
+                      PhoneField(controller: _phone),
                       const SizedBox(height: 24),
                       PrimaryButton(
                         text: 'Send OTP',
@@ -88,10 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         alignment: WrapAlignment.center,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Text(
-                            "Don't have an account?",
-                            style: TextStyle(color: Colors.white70),
-                          ),
+                          Text("Don't have an account?", style: muted),
                           TextButton(
                             onPressed: () => Navigator.push(
                               context,
@@ -99,13 +79,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 builder: (_) => const SignupScreen(),
                               ),
                             ),
-                            child: const Text(
-                              'Sign Up',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            child: const Text('Sign up'),
                           ),
                         ],
                       ),

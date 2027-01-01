@@ -5,15 +5,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app_frontend/main.dart';
 import 'package:app_frontend/services/auth_api.dart';
 import 'package:app_frontend/services/token_storage.dart';
+import 'package:app_frontend/widgets/top_message.dart';
 import 'package:http/http.dart' as http;
+import 'package:phone_form_field/phone_form_field.dart';
 
 /// Fake backend: OTP "000000" is rejected, everything else succeeds.
 class _FakeAuthApi extends AuthApi {
   _FakeAuthApi() : super(http.Client());
 
+  /// The phone number of the last login or signup.
+  String? sentPhone;
+
   @override
-  Future<OtpSent> login(String phone) async =>
-      OtpSent(phone, 'OTP sent to $phone', null);
+  Future<OtpSent> signup({
+    required String name,
+    required String email,
+    required String phone,
+  }) async {
+    sentPhone = phone;
+    return OtpSent(phone, 'OTP sent to $phone', null);
+  }
+
+  @override
+  Future<OtpSent> login(String phone) async {
+    sentPhone = phone;
+    return OtpSent(phone, 'OTP sent to $phone', null);
+  }
 
   @override
   Future<AuthTokens> verifyOtp(String destination, String code) async {
@@ -35,20 +52,20 @@ class _FakeTokenStorage extends TokenStorage {
 }
 
 Future<void> _settle(WidgetTester tester) async {
-  // pumpAndSettle never ends: the background animation repeats forever.
+  // pumpAndSettle never ends while a shimmer is on screen.
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
   await tester.pump(const Duration(seconds: 1));
 }
 
-Future<void> _pumpApp(WidgetTester tester) async {
+Future<void> _pumpApp(WidgetTester tester, [_FakeAuthApi? api]) async {
   tester.view.physicalSize = const Size(900, 1800);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        authApiProvider.overrideWithValue(_FakeAuthApi()),
+        authApiProvider.overrideWithValue(api ?? _FakeAuthApi()),
         tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
       ],
       child: const AuthApp(),
@@ -74,32 +91,168 @@ String _otpText(WidgetTester tester) => tester
     .map((box) => box.controller.text.isEmpty ? '_' : box.controller.text)
     .join();
 
+Future<void> _toggleCountries(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('country-code-chip')));
+  await _settle(tester);
+}
+
+Finder get _countrySearch =>
+    find.widgetWithText(TextFormField, 'Search country');
+
+/// Opens the dropdown, searches for [name] and taps it.
+Future<void> _pickCountry(WidgetTester tester, String name) async {
+  await _toggleCountries(tester);
+  await tester.enterText(_countrySearch, name);
+  await _settle(tester);
+  await tester.tap(find.widgetWithText(ListTile, name));
+  await _settle(tester);
+}
+
 void main() {
+  testWidgets('login sends the number with India\'s code by default', (
+    tester,
+  ) async {
+    final api = _FakeAuthApi();
+    await _pumpApp(tester, api);
+
+    expect(find.textContaining('+ 91'), findsOneWidget);
+    await _loginToOtp(tester);
+
+    expect(api.sentPhone, '+919876543210');
+  });
+
+  testWidgets('no domestic 0 is added beside the country code', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.enterText(find.byType(EditableText), '9876543210');
+    await tester.pump();
+
+    final shown = tester.widget<EditableText>(find.byType(EditableText));
+    expect(shown.controller.text, isNot(startsWith('0')));
+    expect(shown.controller.text.replaceAll(' ', ''), '9876543210');
+  });
+
+  testWidgets('a missing or wrong number is not sent', (tester) async {
+    final api = _FakeAuthApi();
+    await _pumpApp(tester, api);
+
+    await tester.tap(find.text('Send OTP'));
+    await _settle(tester);
+    expect(find.text('Enter your phone number'), findsOneWidget);
+
+    await tester.enterText(find.byType(EditableText), '12345');
+    await tester.tap(find.text('Send OTP'));
+    await _settle(tester);
+    expect(find.text('Enter a valid India mobile number'), findsOneWidget);
+    expect(api.sentPhone, isNull);
+  });
+
+  testWidgets('signup sends the picked country\'s code', (tester) async {
+    final api = _FakeAuthApi();
+    await _pumpApp(tester, api);
+    await tester.tap(find.text('Sign up'));
+    await _settle(tester);
+    await _pickCountry(tester, 'Singapore');
+
+    final fields = find.byType(EditableText);
+    await tester.enterText(fields.at(0), 'Asha');
+    await tester.enterText(fields.at(1), 'a@b.com');
+    await tester.enterText(fields.at(2), '81234567');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign up'));
+    await _settle(tester);
+
+    expect(api.sentPhone, '+6581234567');
+  });
+
+  testWidgets('the error names the country and updates when it changes', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await _pickCountry(tester, 'Canada');
+    // A US area code.
+    await tester.enterText(find.byType(EditableText), '8598589589');
+    await tester.tap(find.text('Send OTP'));
+    await _settle(tester);
+    expect(find.text('Enter a valid Canada mobile number'), findsOneWidget);
+
+    await _pickCountry(tester, 'United States');
+
+    expect(find.textContaining('mobile number'), findsNothing);
+  });
+
+  testWidgets('countries drop down under the field, as wide as it', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await _toggleCountries(tester);
+    // Measured once open, as the screen scrolls to show the list.
+    final field = tester.getRect(find.byType(PhoneFormField));
+
+    final search = tester.getRect(_countrySearch);
+    expect(search.top, greaterThan(field.bottom));
+    expect(search.width, closeTo(field.width, 20));
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    // India leads the list.
+    expect(
+      tester.getTopLeft(find.widgetWithText(ListTile, 'India')).dy,
+      lessThan(tester.getTopLeft(find.widgetWithText(ListTile, 'Albania')).dy),
+    );
+
+    await _toggleCountries(tester);
+    expect(_countrySearch, findsNothing);
+  });
+
+  testWidgets('countries can be searched by dial code', (tester) async {
+    await _pumpApp(tester);
+    await _toggleCountries(tester);
+
+    await tester.enterText(_countrySearch, '+65');
+    await _settle(tester);
+
+    expect(find.widgetWithText(ListTile, 'Singapore'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'India'), findsNothing);
+  });
+
+  testWidgets('otp message stays on screen when the keyboard opens', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await _loginToOtp(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 800);
+    await tester.pump();
+
+    final message = tester.getRect(find.text('OTP sent to +919876543210'));
+    expect(message.top, greaterThanOrEqualTo(0));
+    expect(message.bottom, lessThan(200));
+  });
+
   testWidgets('login <-> signup navigation', (tester) async {
     await _pumpApp(tester);
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
 
-    await tester.tap(find.text('Sign Up'));
+    await tester.tap(find.text('Sign up'));
     await _settle(tester);
-    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
 
-    await tester.tap(find.text('Login'));
+    await tester.tap(find.text('Log in'));
     await _settle(tester);
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 
   testWidgets('login -> otp -> verified', (tester) async {
     await _pumpApp(tester);
     await _loginToOtp(tester);
     expect(find.text('Verify OTP'), findsOneWidget);
-    expect(find.text('OTP sent to 9876543210'), findsOneWidget);
-    final sent = tester.widget<SnackBar>(find.byType(SnackBar));
-    expect(sent.backgroundColor, const Color(0xFF2E7D32));
+    expect(find.text('OTP sent to +919876543210'), findsOneWidget);
+    final sent = tester.widget<TopMessage>(find.byType(TopMessage));
+    expect(sent.color, const Color(0xFF2E7D32));
 
     await _enterOtp(tester, '123456');
     await tester.tap(find.text('Verify'));
     await _settle(tester);
     expect(find.text('Verify OTP'), findsNothing);
+    expect(find.byType(TopMessage), findsNothing);
   });
 
   testWidgets('wrong otp shows error and stays on otp screen', (tester) async {

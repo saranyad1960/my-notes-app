@@ -1,9 +1,10 @@
+import 'dart:async';
+
 import 'package:app_frontend/main.dart';
 import 'package:app_frontend/providers/session_provider.dart';
 import 'package:app_frontend/services/auth_api.dart';
 import 'package:app_frontend/services/notes_api.dart';
 import 'package:app_frontend/services/token_storage.dart';
-import 'package:app_frontend/utils/dates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,25 +22,31 @@ class _FakeNotesApi extends NotesApi {
   _FakeNotesApi(this.notes) : super(http.Client());
 
   final List<Note> notes;
-  bool failStats = false;
+  bool failList = false;
+
+  /// Holds back a search until completed.
+  Completer<void>? slowSearch;
 
   @override
   Future<NotesPage> list(
     String token, {
     String search = '',
-    String tag = '',
+    List<int> tagIds = const [],
+    NoteSort? sort,
     int page = 1,
-  }) async => (notes: notes, hasMore: false);
-
-  @override
-  Future<NoteStats> stats(String token) async {
-    if (failStats) throw const ApiException('Server down', 500);
-    return (notes: 12, tags: 4, thisWeek: 3);
+  }) async {
+    if (search.isNotEmpty) await slowSearch?.future;
+    if (failList) throw const ApiException('Server down', 500);
+    return (
+      notes: notes,
+      hasMore: false,
+      stats: (notes: 12, tags: 4, thisWeek: 3),
+    );
   }
 }
 
 Future<void> _settle(WidgetTester tester) async {
-  // pumpAndSettle never ends: the background animation repeats forever.
+  // pumpAndSettle never ends while a shimmer is on screen.
   for (var i = 0; i < 3; i++) {
     await tester.pump(const Duration(seconds: 1));
   }
@@ -63,14 +70,6 @@ Future<void> _pump(WidgetTester tester, _FakeNotesApi notes) async {
 }
 
 void main() {
-  test('day labels', () {
-    final now = DateTime(2026, 3, 1, 9);
-    expect(dayLabel(DateTime(2026, 3, 1, 0, 5), now), 'Today');
-    expect(dayLabel(DateTime(2026, 2, 28, 23, 59), now), 'Yesterday');
-    expect(dayLabel(DateTime(2025, 12, 31), now), '31 Dec 2025');
-    expect(timeLabel(DateTime(2026, 1, 1, 7, 5)), '07:05');
-  });
-
   testWidgets('home shows totals', (tester) async {
     await _pump(tester, _FakeNotesApi([]));
 
@@ -79,48 +78,29 @@ void main() {
     }
   });
 
-  testWidgets('stats failure shows retry and a red snackbar', (tester) async {
-    final api = _FakeNotesApi([])..failStats = true;
+  testWidgets('totals come back when a failed list is retried', (tester) async {
+    final api = _FakeNotesApi([])..failList = true;
     await _pump(tester, api);
 
-    expect(
-      tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
-      const Color(0xFFD32F2F),
-    );
-    api.failStats = false;
-    await tester.tap(find.text('Could not load totals. Tap to retry'));
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('Last 7 days'), findsNothing);
+
+    api.failList = false;
+    await tester.tap(find.text('Could not load notes. Tap to retry'));
     await _settle(tester);
     expect(find.text('12'), findsOneWidget);
   });
 
-  testWidgets('activity groups added and edited notes by day', (tester) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day, 10, 30);
-    final yesterday = DateTime(now.year, now.month, now.day - 1, 8);
-    await _pump(
-      tester,
-      _FakeNotesApi([
-        Note(
-          id: 1,
-          title: 'Edited one',
-          createdAt: yesterday,
-          updatedAt: today,
-        ),
-        Note(
-          id: 2,
-          title: 'Added one',
-          createdAt: yesterday,
-          updatedAt: yesterday,
-        ),
-      ]),
-    );
+  testWidgets('totals stay while a search loads', (tester) async {
+    final api = _FakeNotesApi([])..slowSearch = Completer<void>();
+    await _pump(tester, api);
 
-    await tester.tap(find.text('Activity'));
+    await tester.enterText(find.byType(TextFormField), 'django');
     await _settle(tester);
+    expect(find.text('12'), findsOneWidget);
 
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Yesterday'), findsOneWidget);
-    expect(find.textContaining('Edited · 10:30'), findsOneWidget);
-    expect(find.textContaining('Added · 08:00'), findsOneWidget);
+    api.slowSearch!.complete();
+    await _settle(tester);
+    expect(find.text('12'), findsOneWidget);
   });
 }

@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/me_provider.dart';
-import '../providers/notes_provider.dart';
+import '../providers/notes_feed.dart';
 import '../widgets/app_snackbar.dart';
+import '../widgets/auth_text_field.dart';
+import '../widgets/filter_sort_sheet.dart';
+import '../widgets/load_more_button.dart';
 import '../widgets/note_card.dart';
 import '../widgets/note_list_shimmer.dart';
 import '../widgets/primary_button.dart';
@@ -11,19 +16,105 @@ import '../widgets/shimmer_box.dart';
 import '../widgets/stat_tile.dart';
 import 'note_screen.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(meProvider, AppSnackbar.onLoadError(context));
-    ref.listen(recentNotesProvider, AppSnackbar.onLoadError(context));
-    ref.listen(statsProvider, AppSnackbar.onLoadError(context));
-    final me = ref.watch(meProvider);
-    final notes = ref.watch(recentNotesProvider);
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
 
-    return ListView(
-      padding: const EdgeInsets.all(24),
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// Height kept free below the top section for search and some cards.
+  static const _minListArea = 260.0;
+
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  /// Waits for a pause in typing so each keystroke isn't a request.
+  void _onSearch(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(
+      const Duration(milliseconds: 400),
+      () => ref.read(notesFilterProvider.notifier).search(text),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(meProvider, AppSnackbar.onLoadError(context));
+    ref.listen(notesFeedProvider, AppSnackbar.onLoadError(context));
+    final filter = ref.watch(notesFilterProvider);
+
+    // Only the cards scroll. The top section scrolls too when space is short,
+    // e.g. with the keyboard open, so nothing overflows.
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, constraints.maxHeight - _minListArea),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: _header(),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Text(
+                  'Your notes',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: AuthTextField(
+                        label: 'Search notes',
+                        icon: Icons.search,
+                        onChanged: _onSearch,
+                        isSearch: true,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Filter & Sort',
+                      onPressed: () => FilterSortSheet.show(context),
+                      // The dot shows that tags or a sort order are on.
+                      icon: Badge(
+                        isLabelVisible:
+                            filter.tags.isNotEmpty || filter.sort != null,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        smallSize: 10,
+                        child: const Icon(Icons.filter_list),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: _noteList(filter)),
+        ],
+      ),
+    );
+  }
+
+  /// Greeting, totals and the add button.
+  Widget _header() {
+    final me = ref.watch(meProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -36,77 +127,98 @@ class HomeScreen extends ConsumerWidget {
             ),
             data: (user) => Text(
               'Hi ${user.name} 👋',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 30,
-                fontWeight: FontWeight.bold,
-              ),
+              style: Theme.of(context).textTheme.headlineMedium,
             ),
           ),
         ),
         const SizedBox(height: 20),
-        ref
-            .watch(statsProvider)
-            .when(
-              skipLoadingOnRefresh: false,
-              loading: () =>
-                  const ShimmerBox(width: double.infinity, height: 80),
-              error: (_, _) => RetryButton(
-                label: 'Could not load totals. Tap to retry',
-                onPressed: () => ref.invalidate(statsProvider),
-              ),
-              data: (stats) => Row(
-                spacing: 10,
-                children: [
-                  for (final (value, label) in [
-                    (stats.notes, 'Notes'),
-                    (stats.tags, 'Tags'),
-                    (stats.thisWeek, 'Last 7 days'),
-                  ])
-                    Expanded(
-                      child: StatTile(value: value, label: label),
-                    ),
-                ],
-              ),
-            ),
-        const SizedBox(height: 20),
+        ..._totalsSection(),
         PrimaryButton(
-          text: 'Add note',
+          text: 'Create note',
+          icon: Icons.add,
           onPressed: () => NoteScreen.open(context),
         ),
-        const SizedBox(height: 28),
-        const Text(
-          'Recent notes',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          ),
+      ],
+    );
+  }
+
+  /// The totals come with the notes list, so its errors and retry are theirs.
+  /// A search or filter doesn't change them, so they stay while it loads.
+  List<Widget> _totalsSection() {
+    final feed = ref.watch(notesFeedProvider);
+    final stats = feed.value?.stats;
+    final loading = feed.isRefreshing || (stats == null && feed.isLoading);
+    if (!loading && stats == null) return const [];
+    return [
+      loading
+          ? const ShimmerBox(width: double.infinity, height: 80)
+          : _totals([
+              (stats!.notes, 'Notes'),
+              (stats.tags, 'Tags'),
+              (stats.thisWeek, 'Last 7 days'),
+            ]),
+      const SizedBox(height: 20),
+    ];
+  }
+
+  /// One panel with a divider between each total.
+  Widget _totals(List<(int, String)> totals) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    borderRadius: BorderRadius.circular(16),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            for (final (i, (value, label)) in totals.indexed) ...[
+              if (i > 0) const VerticalDivider(width: 1),
+              Expanded(
+                child: StatTile(value: value, label: label),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 12),
+      ),
+    ),
+  );
+
+  Widget _noteList(NotesFilter filter) {
+    final notes = ref.watch(notesFeedProvider);
+    final colors = Theme.of(context).colorScheme;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      children: [
         ...notes.when(
           skipLoadingOnRefresh: false,
           loading: () => const [NoteListShimmer()],
           error: (_, _) => [
             RetryButton(
               label: 'Could not load notes. Tap to retry',
-              onPressed: () => ref.invalidate(recentNotesProvider),
+              onPressed: () => ref.invalidate(notesFeedProvider),
             ),
           ],
-          data: (items) => items.isEmpty
-              ? const [
-                  Text(
-                    'No notes yet. Add your first one.',
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                ]
-              : [
-                  for (final note in items)
-                    NoteCard(
-                      note: note,
-                      onTap: () => NoteScreen.open(context, note),
-                    ),
-                ],
+          data: (data) => [
+            if (data.notes.isEmpty) ...[
+              const SizedBox(height: 16),
+              Icon(Icons.notes, size: 48, color: colors.outline),
+              const SizedBox(height: 12),
+              Text(
+                filter.search.isEmpty && filter.tags.isEmpty
+                    ? 'No notes yet. Create your first one.'
+                    : 'No notes match your search.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            ],
+            for (final note in data.notes)
+              NoteCard(note: note, onTap: () => NoteScreen.open(context, note)),
+            if (data.hasMore)
+              LoadMoreButton(
+                isLoading: data.loadingMore,
+                onLoadMore: ref.read(notesFeedProvider.notifier).loadMore,
+              ),
+          ],
         ),
       ],
     );

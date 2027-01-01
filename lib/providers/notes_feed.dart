@@ -3,12 +3,33 @@ import '../services/api_client.dart';
 import '../services/notes_api.dart';
 import 'session_provider.dart';
 
-typedef NotesFilter = ({String search, String tag});
+typedef NotesFilter = ({String search, Set<NoteTag> tags, NoteSort? sort});
+
+/// What the Home list is currently filtering by.
+class NotesFilterNotifier extends Notifier<NotesFilter> {
+  @override
+  NotesFilter build() => (search: '', tags: const {}, sort: null);
+
+  void search(String text) =>
+      state = (search: text.trim(), tags: state.tags, sort: state.sort);
+
+  /// No [tags] shows all notes; a null [sort] keeps the default order.
+  void apply({required Set<NoteTag> tags, required NoteSort? sort}) =>
+      state = (search: state.search, tags: tags, sort: sort);
+}
+
+final notesFilterProvider =
+    NotifierProvider.autoDispose<NotesFilterNotifier, NotesFilter>(
+      NotesFilterNotifier.new,
+    );
 
 /// Notes loaded so far in a paged list.
 class NotesFeed {
   final List<Note> notes;
   final bool hasMore;
+
+  /// Totals that came with the last page.
+  final NoteStats stats;
 
   /// Last page loaded.
   final int page;
@@ -16,23 +37,21 @@ class NotesFeed {
   const NotesFeed(
     this.notes, {
     required this.hasMore,
+    required this.stats,
     this.page = 1,
     this.loadingMore = false,
   });
 }
 
-/// Loads notes one page at a time. Shared by Explore and Activity.
-abstract class NotesFeedNotifier extends AsyncNotifier<NotesFeed> {
+/// Notes matching the filter, loaded one page at a time.
+class NotesFeedNotifier extends AsyncNotifier<NotesFeed> {
   late NotesFilter _filter;
-
-  /// What to load; watch a provider here to reload when it changes.
-  NotesFilter watchFilter() => (search: '', tag: '');
 
   @override
   Future<NotesFeed> build() async {
-    _filter = watchFilter();
+    _filter = ref.watch(notesFilterProvider);
     final first = await _fetch(1);
-    return NotesFeed(first.notes, hasMore: first.hasMore);
+    return NotesFeed(first.notes, hasMore: first.hasMore, stats: first.stats);
   }
 
   /// Appends the next page. Returns an error message, or null on success.
@@ -42,6 +61,7 @@ abstract class NotesFeedNotifier extends AsyncNotifier<NotesFeed> {
     final loading = NotesFeed(
       current.notes,
       hasMore: true,
+      stats: current.stats,
       page: current.page,
       loadingMore: true,
     );
@@ -57,6 +77,7 @@ abstract class NotesFeedNotifier extends AsyncNotifier<NotesFeed> {
         NotesFeed(
           [...current.notes, ...next.notes.where((n) => !seen.contains(n.id))],
           hasMore: next.hasMore,
+          stats: next.stats,
           page: loading.page + 1,
         ),
       );
@@ -75,7 +96,19 @@ abstract class NotesFeedNotifier extends AsyncNotifier<NotesFeed> {
         .authorized(
           (token) => ref
               .read(notesApiProvider)
-              .list(token, search: filter.search, tag: filter.tag, page: page),
+              .list(
+                token,
+                search: filter.search,
+                tagIds: [for (final tag in filter.tags) tag.id],
+                sort: filter.sort,
+                page: page,
+              ),
         );
   }
 }
+
+final notesFeedProvider =
+    AsyncNotifierProvider.autoDispose<NotesFeedNotifier, NotesFeed>(
+      NotesFeedNotifier.new,
+      retry: (_, _) => null,
+    );

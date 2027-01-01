@@ -15,6 +15,12 @@ class AuthTextField extends StatefulWidget {
   final int? minLines;
   final ValueChanged<String>? onChanged;
 
+  /// Space kept clear below the field when it scrolls above the keyboard.
+  final double bottomSpace;
+
+  /// Draws a filled pill, as a search bar.
+  final bool isSearch;
+
   const AuthTextField({
     super.key,
     this.label,
@@ -28,6 +34,8 @@ class AuthTextField extends StatefulWidget {
     this.maxLines = 1,
     this.minLines,
     this.onChanged,
+    this.isSearch = false,
+    this.bottomSpace = 20,
   });
 
   @override
@@ -37,13 +45,20 @@ class AuthTextField extends StatefulWidget {
 class _AuthTextFieldState extends State<AuthTextField> {
   bool _obscure = true;
 
-  OutlineInputBorder _border(Color c, [double w = 1]) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(16),
-    borderSide: BorderSide(color: c, width: w),
-  );
-
   @override
   Widget build(BuildContext context) {
+    final searchBorder = widget.isSearch
+        ? OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          )
+        : null;
+    // The same focus ring as other fields, kept in the pill shape.
+    final searchFocusedBorder = searchBorder?.copyWith(
+      borderSide: Theme.of(
+        context,
+      ).inputDecorationTheme.focusedBorder?.borderSide,
+    );
     return TextFormField(
       controller: widget.controller,
       obscureText: widget.isPassword && _obscure,
@@ -53,34 +68,24 @@ class _AuthTextFieldState extends State<AuthTextField> {
       maxLines: widget.maxLines,
       minLines: widget.minLines,
       onChanged: widget.onChanged,
-      style: const TextStyle(color: Colors.white),
-      cursorColor: Colors.white,
+      scrollPadding: EdgeInsets.fromLTRB(20, 20, 20, widget.bottomSpace),
       decoration: InputDecoration(
         labelText: widget.label,
         hintText: widget.hint,
-        hintStyle: const TextStyle(color: Colors.white54),
         alignLabelWithHint: true,
-        labelStyle: const TextStyle(color: Colors.white70),
-        floatingLabelStyle: const TextStyle(color: Colors.white),
-        errorStyle: const TextStyle(color: Color(0xFFFFB4C8)),
-        prefixIcon: widget.icon == null
-            ? null
-            : Icon(widget.icon, color: Colors.white70),
+        prefixIcon: widget.icon == null ? null : Icon(widget.icon),
         suffixIcon: widget.isPassword
             ? IconButton(
-                icon: Icon(
-                  _obscure ? Icons.visibility_off : Icons.visibility,
-                  color: Colors.white70,
-                ),
+                icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
                 onPressed: () => setState(() => _obscure = !_obscure),
               )
             : null,
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.08),
-        enabledBorder: _border(Colors.white24),
-        focusedBorder: _border(Colors.white, 1.6),
-        errorBorder: _border(const Color(0xFFFF6B9A)),
-        focusedErrorBorder: _border(const Color(0xFFFF6B9A), 1.6),
+        filled: widget.isSearch ? true : null,
+        fillColor: widget.isSearch
+            ? Theme.of(context).colorScheme.surfaceContainer
+            : null,
+        enabledBorder: searchBorder,
+        focusedBorder: searchFocusedBorder,
       ),
     );
   }
