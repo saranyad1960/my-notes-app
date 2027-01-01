@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:phone_form_field/phone_form_field.dart';
 import 'providers/session_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
 import 'services/token_storage.dart';
-import 'theme/app_colors.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,13 +46,16 @@ class _AuthAppState extends ConsumerState<AuthApp> {
       title: 'My Notes',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigator,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.violet,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
+      // The note editor's menus and tooltips need these.
+      localizationsDelegates: [
+        ...FlutterQuillLocalizations.localizationsDelegates,
+        // The phone field and its country names.
+        ...PhoneFieldLocalization.delegates,
+      ],
+      supportedLocales: FlutterQuillLocalizations.supportedLocales,
       home: _root(ref.read(sessionProvider) != null),
     );
   }

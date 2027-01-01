@@ -1,25 +1,50 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/api_client.dart';
 import '../services/notes_api.dart';
-import 'activity_provider.dart';
-import 'explore_provider.dart';
+import 'notes_feed.dart';
 import 'session_provider.dart';
 
-/// The five most recently updated notes, shown on Home.
-final recentNotesProvider = FutureProvider.autoDispose<List<Note>>((ref) async {
-  final page = await ref
-      .read(sessionProvider.notifier)
-      .authorized(ref.read(notesApiProvider).list);
-  return page.notes.take(5).toList();
-}, retry: (_, _) => null);
-
-/// Totals shown on Home.
-final statsProvider = FutureProvider.autoDispose<NoteStats>(
+/// Tags offered in the filter sheet and the note screen.
+final tagsProvider = FutureProvider.autoDispose<List<NoteTag>>(
   (ref) => ref
       .read(sessionProvider.notifier)
-      .authorized(ref.read(notesApiProvider).stats),
+      .authorized(ref.read(notesApiProvider).tags),
   retry: (_, _) => null,
 );
+
+/// Tags with their note counts, for the profile and its tag list.
+final tagCountsProvider = FutureProvider.autoDispose<List<TagCount>>(
+  (ref) => ref
+      .read(sessionProvider.notifier)
+      .authorized(ref.read(notesApiProvider).tagCounts),
+  retry: (_, _) => null,
+);
+
+/// One note, loaded when its screen opens.
+final noteProvider = FutureProvider.autoDispose.family<Note, int>(
+  (ref, id) => ref
+      .read(sessionProvider.notifier)
+      .authorized((token) => ref.read(notesApiProvider).get(token, id)),
+  retry: (_, _) => null,
+);
+
+/// Tags picked on the note screen, starting from those of the note.
+class NoteTagsNotifier extends Notifier<Set<NoteTag>> {
+  NoteTagsNotifier(this.note);
+
+  /// Null for a new note.
+  final Note? note;
+
+  @override
+  Set<NoteTag> build() => {...?note?.tags};
+
+  /// Picks [tag], or unpicks it if already picked.
+  void toggle(NoteTag tag) =>
+      state = state.contains(tag) ? state.difference({tag}) : {...state, tag};
+}
+
+final noteTagsProvider = NotifierProvider.autoDispose
+    .family<NoteTagsNotifier, Set<NoteTag>, Note?>(NoteTagsNotifier.new);
 
 enum NoteBusy { none, saving, deleting }
 
@@ -28,10 +53,11 @@ class NoteActions extends Notifier<NoteBusy> {
   @override
   NoteBusy build() => NoteBusy.none;
 
-  /// Returns an error message, or null on success.
-  Future<String?> save(Note note) => _run(
+  /// Returns an error message, or null on success. [saved] is the note as
+  /// loaded, when editing one.
+  Future<String?> save(Note note, {Note? saved}) => _run(
     NoteBusy.saving,
-    (token) => ref.read(notesApiProvider).save(token, note),
+    (token) => ref.read(notesApiProvider).save(token, note, saved: saved),
   );
 
   /// Returns an error message, or null on success.
@@ -47,11 +73,8 @@ class NoteActions extends Notifier<NoteBusy> {
     state = busy;
     try {
       await ref.read(sessionProvider.notifier).authorized(call);
-      ref.invalidate(recentNotesProvider);
-      ref.invalidate(exploreNotesProvider);
-      ref.invalidate(tagsProvider);
-      ref.invalidate(statsProvider);
-      ref.invalidate(activityNotesProvider);
+      ref.invalidate(notesFeedProvider);
+      ref.invalidate(tagCountsProvider);
       return null;
     } catch (e) {
       return apiErrorMessage(e);

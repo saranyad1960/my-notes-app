@@ -6,6 +6,7 @@ import '../utils/validators.dart';
 import '../widgets/auth_background.dart';
 import '../widgets/auth_text_field.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/phone_field.dart';
 import '../widgets/primary_button.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
@@ -19,13 +20,13 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
-  final _phone = TextEditingController();
+  final _phone = indianPhoneController();
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _phone]) {
-      c.dispose();
-    }
+    _name.dispose();
+    _email.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
@@ -36,7 +37,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           .signup(
             name: _name.text.trim(),
             email: _email.text.trim(),
-            phone: _phone.text.trim(),
+            phone: _phone.value.international,
           );
     }
   }
@@ -45,13 +46,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     listenAuthFlow(context, ref);
     final loading = ref.watch(authProvider.select((s) => s.isLoading));
+    final theme = Theme.of(context);
+    final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      appBar: AppBar(),
       body: AuthBackground(
         child: Center(
           child: SingleChildScrollView(
@@ -64,22 +63,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        'Create Account',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      Text(
+                        'Create account',
+                        style: theme.textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Sign up to get started',
-                        style: TextStyle(color: Colors.white70),
-                      ),
+                      Text('Sign up to get started', style: muted),
                       const SizedBox(height: 24),
                       AuthTextField(
-                        label: 'Full Name',
+                        label: 'Full name',
                         icon: Icons.person_outline,
                         controller: _name,
                         validator: Validators.name,
@@ -95,17 +87,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                         validator: Validators.email,
                       ),
                       const SizedBox(height: 14),
-                      AuthTextField(
-                        label: 'Phone Number',
-                        icon: Icons.phone_outlined,
-                        controller: _phone,
-                        keyboardType: TextInputType.phone,
-                        formatters: Validators.phoneFormatters,
-                        validator: Validators.phone,
-                      ),
+                      PhoneField(controller: _phone),
                       const SizedBox(height: 24),
                       PrimaryButton(
-                        text: 'Sign Up',
+                        text: 'Sign up',
                         onPressed: _submit,
                         isLoading: loading,
                       ),
@@ -114,19 +99,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                         alignment: WrapAlignment.center,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Text(
-                            'Already have an account?',
-                            style: TextStyle(color: Colors.white70),
-                          ),
+                          Text('Already have an account?', style: muted),
                           TextButton(
                             onPressed: () => Navigator.pop(context),
-                            child: const Text(
-                              'Login',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            child: const Text('Log in'),
                           ),
                         ],
                       ),

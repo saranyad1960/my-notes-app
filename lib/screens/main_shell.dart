@@ -1,40 +1,32 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/main_tab_provider.dart';
 import '../widgets/auth_background.dart';
-import 'activity_screen.dart';
-import 'explore_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 
 /// Post-login shell with the bottom navigation bar. Home is the first tab.
-class MainShell extends StatefulWidget {
+class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
 
   @override
-  State<MainShell> createState() => _MainShellState();
+  ConsumerState<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
-  static const _tabs = <Widget>[
-    HomeScreen(),
-    ExploreScreen(),
-    ActivityScreen(),
-    ProfileScreen(),
-  ];
-
-  int _index = 0;
+class _MainShellState extends ConsumerState<MainShell> {
+  static const _tabs = <Widget>[HomeScreen(), ProfileScreen()];
 
   /// Tabs are built on first visit, so unopened ones make no requests.
-  final _visited = {0};
+  final _visited = <int>{};
 
   @override
   Widget build(BuildContext context) {
+    final index = ref.watch(mainTabProvider);
+    _visited.add(index);
     return Scaffold(
-      // Lets the background run behind the translucent navigation bar.
-      extendBody: true,
       body: AuthBackground(
         child: IndexedStack(
-          index: _index,
+          index: index,
           children: [
             for (var i = 0; i < _tabs.length; i++)
               _visited.contains(i) ? _tabs[i] : const SizedBox.shrink(),
@@ -42,40 +34,21 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() {
-          _index = i;
-          _visited.add(i);
-        }),
-        backgroundColor: AppColors.navy.withValues(alpha: 0.55),
-        // The gradient pill in [_destination] replaces the flat indicator.
-        indicatorColor: Colors.transparent,
-        destinations: [
-          _destination(Icons.home_outlined, Icons.home, 'Home'),
-          _destination(Icons.explore_outlined, Icons.explore, 'Explore'),
-          _destination(
-            Icons.notifications_none,
-            Icons.notifications,
-            'Activity',
+        selectedIndex: index,
+        onDestinationSelected: ref.read(mainTabProvider.notifier).show,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
           ),
-          _destination(Icons.person_outline, Icons.person, 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
         ],
       ),
     );
   }
-
-  Widget _destination(IconData icon, IconData selectedIcon, String label) =>
-      NavigationDestination(
-        icon: Icon(icon),
-        selectedIcon: Container(
-          width: 64,
-          height: 32,
-          decoration: const ShapeDecoration(
-            shape: StadiumBorder(),
-            gradient: AppColors.primaryGradient,
-          ),
-          child: Icon(selectedIcon, color: Colors.white),
-        ),
-        label: label,
-      );
 }

@@ -1,57 +1,62 @@
 import 'package:flutter/material.dart';
 import '../services/notes_api.dart';
+import '../utils/markdown_text.dart';
 
 /// One note in a list. No backdrop blur, so long lists stay cheap to draw.
 class NoteCard extends StatelessWidget {
   final Note note;
   final VoidCallback onTap;
-
-  /// Extra line under the heading, e.g. "Edited · 10:30".
-  final String? caption;
-  const NoteCard({
-    super.key,
-    required this.note,
-    required this.onTap,
-    this.caption,
-  });
+  const NoteCard({super.key, required this.note, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final content = plainText(note.content);
     final heading = [
       note.title,
-      note.content,
+      content,
       note.url,
     ].firstWhere((text) => text.isNotEmpty, orElse: () => 'Untitled');
-    final preview = note.title.isEmpty ? '' : note.content;
-    final details = [
-      ?caption,
-      if (preview.isNotEmpty) preview,
-      if (note.tags.isNotEmpty) note.tags.replaceAll(',', ' · '),
-    ];
+    final preview = note.title.isEmpty ? '' : content;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.white.withValues(alpha: 0.12),
+        color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outlineVariant),
         ),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           onTap: onTap,
-          textColor: Colors.white,
           title: Text(
             heading,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+            style: theme.textTheme.titleMedium,
           ),
-          subtitle: details.isEmpty
+          subtitle: preview.isEmpty && note.tags.isEmpty
               ? null
-              : Text(
-                  details.join('\n'),
-                  maxLines: caption == null ? 2 : 3,
-                  overflow: TextOverflow.ellipsis,
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (preview.isNotEmpty)
+                      Text(
+                        preview,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    if (note.tags.isNotEmpty)
+                      Text(
+                        note.tags.map((tag) => tag.name).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
         ),
       ),

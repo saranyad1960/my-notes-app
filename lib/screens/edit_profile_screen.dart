@@ -52,11 +52,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       canPop: !saving,
       child: Scaffold(
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          iconTheme: const IconThemeData(color: Colors.white),
-        ),
+        appBar: AppBar(),
         body: AuthBackground(
           child: Center(
             child: SingleChildScrollView(
@@ -69,18 +65,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
+                        Text(
                           'Edit your details',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
+                          style: Theme.of(context).textTheme.headlineSmall,
                         ),
                         const SizedBox(height: 24),
                         LabeledField(
                           icon: Icons.person_outline,
-                          heading: 'Full Name',
+                          heading: 'Full name',
                           child: AuthTextField(
                             hint: 'Your full name',
                             controller: _name,
@@ -105,7 +97,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           'Phone ${widget.user.phone} is your login and '
                           "can't be changed.",
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white70),
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 24),
                         PrimaryButton(

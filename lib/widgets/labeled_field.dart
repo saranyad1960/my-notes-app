@@ -18,15 +18,13 @@ class LabeledField extends StatelessWidget {
     children: [
       Row(
         children: [
-          Icon(icon, size: 18, color: Colors.white70),
-          const SizedBox(width: 8),
-          Text(
-            heading,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-            ),
+          Icon(
+            icon,
+            size: 18,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
+          const SizedBox(width: 8),
+          Text(heading, style: Theme.of(context).textTheme.titleSmall),
         ],
       ),
       const SizedBox(height: 8),

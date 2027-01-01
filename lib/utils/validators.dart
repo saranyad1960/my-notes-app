@@ -6,7 +6,6 @@ class Validators {
   static final _email = RegExp(
     r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$',
   );
-  static final _phone = RegExp(r'^\d{10}$');
 
   /// The backend stores at most 150 characters.
   static final nameFormatters = <TextInputFormatter>[
@@ -30,13 +29,4 @@ class Validators {
     }
     return null;
   }
-
-  /// Limits phone fields to digits, max 10.
-  static final phoneFormatters = <TextInputFormatter>[
-    FilteringTextInputFormatter.digitsOnly,
-    LengthLimitingTextInputFormatter(10),
-  ];
-
-  static String? phone(String? v) =>
-      _phone.hasMatch(v?.trim() ?? '') ? null : 'Enter a 10-digit phone number';
 }

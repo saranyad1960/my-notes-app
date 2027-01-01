@@ -46,16 +46,17 @@ class _NoNotesApi extends NotesApi {
   _NoNotesApi() : super(http.Client());
 
   @override
-  Future<NoteStats> stats(String token) async =>
-      (notes: 0, tags: 0, thisWeek: 0);
-
-  @override
   Future<NotesPage> list(
     String token, {
     String search = '',
-    String tag = '',
+    List<int> tagIds = const [],
+    NoteSort? sort,
     int page = 1,
-  }) async => (notes: <Note>[], hasMore: false);
+  }) async => (
+    notes: <Note>[],
+    hasMore: false,
+    stats: (notes: 0, tags: 0, thisWeek: 0),
+  );
 }
 
 Future<void> _pump(
@@ -77,7 +78,7 @@ Future<void> _pump(
       child: const AuthApp(),
     ),
   );
-  // pumpAndSettle never ends: the background animation repeats forever.
+  // pumpAndSettle never ends while a shimmer is on screen.
   for (var i = 0; i < 3; i++) {
     await tester.pump(const Duration(seconds: 1));
   }
@@ -89,13 +90,13 @@ void main() {
     await _pump(tester, storage, _FakeApi());
 
     expect(find.text('Hi Asha 👋'), findsOneWidget);
-    expect(find.text('Welcome Back'), findsNothing);
+    expect(find.text('Welcome back'), findsNothing);
   });
 
   testWidgets('no token opens login', (tester) async {
     await _pump(tester, _MemoryStorage(null), _FakeApi());
 
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 
   testWidgets('expired access token is renewed and saved', (tester) async {
@@ -118,7 +119,7 @@ void main() {
     );
     await _pump(tester, storage, api);
 
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(storage.tokens, isNull);
     expect(find.text('Session expired. Please log in again.'), findsOneWidget);
   });
@@ -142,12 +143,12 @@ void main() {
 
     await tester.tap(find.text('Profile'));
     await tester.pump();
-    await tester.tap(find.text('Logout'));
+    await tester.tap(find.text('Log out'));
     for (var i = 0; i < 3; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    expect(find.text('Welcome Back'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(storage.tokens, isNull);
   });
 }
